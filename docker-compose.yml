@@ -1,0 +1,109 @@
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # INFRASTRUCTURE
+  # ---------------------------------------------------------------------------
+
+  institute_db:
+    image: postgres:15
+    container_name: institute_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: nandini
+    ports:
+      - "5433:5432" # Host Machine uses 5433, Internal Docker uses 5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  institute_gateway:
+    image: nginx:alpine
+    container_name: institute_gateway
+    restart: always
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8000:80"
+    depends_on:
+      - identity_service
+      - student_service
+
+  # ---------------------------------------------------------------------------
+  # MICROSERVICES
+  # All services build from the same Dockerfile in root
+  # ---------------------------------------------------------------------------
+
+  identity_service:
+    build: .
+    container_name: identity_service
+    command: uvicorn services.identity.main:app --host 0.0.0.0 --port 8010
+    environment:
+      - IS_DOCKER=true  # <--- Triggers DB host switch
+    ports: ["8010:8010"]
+    depends_on:
+      institute_db:
+        condition: service_healthy
+
+  audit_service:
+    build: .
+    container_name: audit_service
+    command: uvicorn services.audit.main:app --host 0.0.0.0 --port 8011
+    environment:
+      - IS_DOCKER=true
+    ports: ["8011:8011"]
+    depends_on:
+      institute_db:
+        condition: service_healthy
+
+  student_service:
+    build: .
+    container_name: student_service
+    command: uvicorn services.student.main:app --host 0.0.0.0 --port 8002
+    environment:
+      - IS_DOCKER=true
+    ports: ["8002:8002"]
+    depends_on:
+      institute_db:
+        condition: service_healthy
+
+  academic_service:
+    build: .
+    container_name: academic_service
+    command: uvicorn services.academic.main:app --host 0.0.0.0 --port 8003
+    environment:
+      - IS_DOCKER=true
+    ports: ["8003:8003"]
+    depends_on:
+      institute_db:
+        condition: service_healthy
+
+  exam_service:
+    build: .
+    container_name: exam_service
+    command: uvicorn services.exam.main:app --host 0.0.0.0 --port 8004
+    environment:
+      - IS_DOCKER=true
+    ports: ["8004:8004"]
+    depends_on:
+      institute_db:
+        condition: service_healthy
+
+  finance_service:
+    build: .
+    container_name: finance_service
+    command: uvicorn services.finance.main:app --host 0.0.0.0 --port 8005
+    environment:
+      - IS_DOCKER=true
+    ports: ["8005:8005"]
+    depends_on:
+      institute_db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
